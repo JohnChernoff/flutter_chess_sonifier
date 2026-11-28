@@ -47,6 +47,7 @@ class SonifierController extends ChangeNotifier {
   int get plyCount => _moves.length;
   int get currentPly => _shown;
   bool get isFinished => _finished;
+  double get speed => sonifier.speed;
   bool get isPlaying => sequencer.isPlaying;
   List<XMove> get moves => List.unmodifiable(_moves);
 
@@ -105,6 +106,12 @@ class SonifierController extends ChangeNotifier {
 
   /// The current game as a Standard MIDI File, or null if nothing is loaded.
   Uint8List? exportMidi() => hasGame ? sonifier.toMidiBytes() : null;
+
+  /// Change playback speed (1 = one ply per second), keeping the position.
+  void setSpeed(double s) {
+    sonifier.speed = s;
+    notifyListeners();
+  }
 
   void restart() {
     _finished = false;

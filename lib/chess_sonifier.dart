@@ -143,6 +143,9 @@ class ChessSonifier {
     _seeded = true;
   }
 
+  double get speed => sequencer.speed;
+  set speed(double v) => sequencer.speed = v;
+
   List<XMove> movelist = [];
 
   ChessSonifier({
@@ -281,7 +284,7 @@ class ChessSonifier {
 
   void setTempo(double t) { //print("Setting tempo: $t, $tempo, $tempoCool");
     if (t < tempo || tempoCool > 4) {
-      tempo = t;    print("Tempo: $tempo");
+      tempo = t;    //print("Tempo: $tempo");
       tempoCool = 0;
     }
   }
@@ -362,7 +365,7 @@ class ChessSonifier {
       PieceType.KING => NoteVal(RhythmicUnit.half),
       PieceType() => NoteVal(RhythmicUnit.sixteenth),
     };
-    print("Thematic interval: $i");
+    //print("Thematic interval: $i");
     if (m.piece != PieceType.PAWN) {
       theme.addNote(i, v);
     } else {

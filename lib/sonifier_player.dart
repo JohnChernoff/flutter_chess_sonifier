@@ -1,9 +1,7 @@
 import 'dart:math';
 import 'dart:typed_data';
-
 import 'package:flutter/material.dart';
 import 'package:wp_chessboard/wp_chessboard.dart';
-
 import 'controls.dart';
 import 'sonifier_controller.dart';
 import 'transport.dart';
@@ -22,6 +20,7 @@ class SonifierPlayer extends StatefulWidget {
         this.showSettings = true,
         this.showInstruments = true,
         this.showMute = true,
+        this.showSpeed = true,
         this.initiallyMuted = false,
         this.onExportMidi,
         this.exportName = 'chess_sonification.mid',
@@ -38,6 +37,7 @@ class SonifierPlayer extends StatefulWidget {
   final bool showSettings;
   final bool showInstruments;
   final bool showMute;
+  final bool showSpeed;
 
   /// Start with the sound off (the mute icon turns it back on).
   final bool initiallyMuted;
@@ -93,12 +93,16 @@ class _SonifierPlayerState extends State<SonifierPlayer> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              WPChessboard(
-                size: size,
-                pieceSpeed: 1000, // one move animation == one second of audio
-                squareBuilder: defSquareBuilder,
-                pieceMap: WPChessboard.defPieceMap,
-                controller: _c.board,
+              ListenableBuilder(
+                listenable: _c,
+                builder: (context, child) => WPChessboard(
+                  size: size,
+                  // one move animation == one ply of audio, whatever the speed
+                  pieceSpeed: (1000 / _c.speed).round(),
+                  squareBuilder: defSquareBuilder,
+                  pieceMap: WPChessboard.defPieceMap,
+                  controller: _c.board,
+                ),
               ),
               AnimatedSize(
                 duration: const Duration(milliseconds: 150),
@@ -134,6 +138,20 @@ class _SonifierPlayerState extends State<SonifierPlayer> {
             tooltip: 'Instruments',
             onPressed: () => _sheet(InstrumentCard(_c.sonifier, bare: true)),
           ),
+        if (widget.showSpeed)
+          ListenableBuilder(
+            listenable: _c,
+            builder: (context, child) => PopupMenuButton<double>(
+              icon: const Icon(Icons.speed),
+              tooltip: 'Speed (${_fmt(_c.speed)})',
+              initialValue: _c.speed,
+              onSelected: _c.setSpeed,
+              itemBuilder: (_) => [
+                for (final v in const [0.5, 1.0, 2.0, 4.0])
+                  PopupMenuItem(value: v, child: Text(_fmt(v))),
+              ],
+            ),
+          ),
         if (widget.showMute)
           IconButton(
             icon: Icon(_muted ? Icons.volume_off : Icons.volume_up),
@@ -162,6 +180,8 @@ class _SonifierPlayerState extends State<SonifierPlayer> {
       ],
     );
   }
+
+  static String _fmt(double v) => '${v == v.roundToDouble() ? v.toInt() : v}×';
 
   Future<void> _export() async {
     final bytes = _c.exportMidi();
