@@ -10,8 +10,8 @@ import 'package:flutter_chess_sonifier/sonifier_controller.dart';
 import 'package:flutter_chess_sonifier/sonifier_player.dart';
 import 'chess_midi_adapter.dart';
 import 'game_picker.dart';
-import 'xpgn_db.dart';
 import 'package:xpgn_reader/xpgn_reader.dart';
+import 'package:xpgn_reader/xpgn_db.dart';
 
 void main() {
   runApp(MainApp(ChessSonifier(preset: EnsemblePreset.orchestra)));
