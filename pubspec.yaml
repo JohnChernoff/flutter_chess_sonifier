@@ -49,6 +49,7 @@ dependencies:
   cupertino_icons: ^1.0.8
   chess: ^0.8.1
   file_picker: ^11.0.3
+  just_audio: ^0.10.6
 
 dev_dependencies:
   flutter_test:

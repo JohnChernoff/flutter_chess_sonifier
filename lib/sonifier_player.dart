@@ -1,7 +1,9 @@
 import 'dart:math';
 import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:wp_chessboard/wp_chessboard.dart';
+
 import 'controls.dart';
 import 'sonifier_controller.dart';
 import 'transport.dart';
@@ -62,20 +64,13 @@ class SonifierPlayer extends StatefulWidget {
 
 class _SonifierPlayerState extends State<SonifierPlayer> {
   late bool _transport = widget.showTransport;
-  bool _muted = false;
 
   SonifierController get _c => widget.controller;
 
   @override
   void initState() {
     super.initState();
-    if (widget.initiallyMuted) {
-      _muted = true;
-      // Runs after the sonifier's own load-time `muted = false`.
-      _c.sonifier.ready.then((_) {
-        if (mounted) _c.sonifier.mgr.muted = true;
-      });
-    }
+    if (widget.initiallyMuted) _c.setMuted(true, notify: false); // reapplied when a game loads
   }
 
   @override
@@ -108,9 +103,12 @@ class _SonifierPlayerState extends State<SonifierPlayer> {
                 duration: const Duration(milliseconds: 150),
                 alignment: Alignment.topCenter,
                 child: _transport
-                    ? Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: TransportBar(_c.sequencer),
+                    ? ListenableBuilder(
+                  listenable: _c, // the clock can change between games
+                  builder: (context, child) => Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: TransportBar(_c.clock),
+                  ),
                 )
                     : const SizedBox(width: double.infinity),
               ),
@@ -153,13 +151,13 @@ class _SonifierPlayerState extends State<SonifierPlayer> {
             ),
           ),
         if (widget.showMute)
-          IconButton(
-            icon: Icon(_muted ? Icons.volume_off : Icons.volume_up),
-            tooltip: _muted ? 'Unmute' : 'Mute',
-            onPressed: () => setState(() {
-              _muted = !_muted;
-              _c.sonifier.mgr.muted = _muted;
-            }),
+          ListenableBuilder(
+            listenable: _c,
+            builder: (context, child) => IconButton(
+              icon: Icon(_c.muted ? Icons.volume_off : Icons.volume_up),
+              tooltip: _c.muted ? 'Unmute' : 'Mute',
+              onPressed: () => _c.setMuted(!_c.muted),
+            ),
           ),
         if (widget.onExportMidi != null)
           ListenableBuilder(
