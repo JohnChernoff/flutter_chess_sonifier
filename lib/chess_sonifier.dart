@@ -82,9 +82,9 @@ class ChessSonifier {
 
   final List<ZugMelody> voices;
 
-  ZugTheme theme = ZugTheme(Meter(numerator: 4, denominator: 4, strongBeatOffsets: [0,2]));
+  ZugTheme theme = ZugTheme(Meter(numerator: 4, denominator: 4, strongBeatOffsets: [0,1,2,3]));
 
-  int themeLength = 12;
+  int themeLength = 16;
   bool get themeReady => theme.length >= themeLength;
 
   /// Rhythm figures are laid down every [tempo] plies.
@@ -148,6 +148,9 @@ class ChessSonifier {
 
   List<XMove> movelist = [];
 
+  int keyChangesRemaining = 8;
+  int movesRemaining = 0;
+
   ChessSonifier({
     required this.preset,
     Random? random,
@@ -184,6 +187,22 @@ class ChessSonifier {
   }
 
   void sonifyGame(List<XMove> moves) {
+    init(moves);
+    //_playTheme(); return;
+    int ply = 0;
+    Chess chess = Chess();
+    for (final m in movelist) {
+      _sonifyMove(m, ply++, chess);
+      chess.make_move(m);
+    }
+    if (chess.game_over) {
+      _sonifyMove(XMove(chess.turn,chess.kings[chess.turn],
+          chess.kings[chess.turn == Color.BLACK ? Chess.WHITE : Chess.BLACK],
+          0,PieceType.KING,null,null,null,null), ply, chess);
+    }
+  }
+
+  void init(List<XMove> moves) {
     movelist = moves;
     notes.clear();
     _noteList.clear();
@@ -200,19 +219,11 @@ class ChessSonifier {
     _rankPitch = 60;
     lastMovedPiece = PieceType.KING;
     _pendingMelody = null;
-    theme = ZugTheme(Meter(numerator: 4, denominator: 4, strongBeatOffsets: [1,3]));
-    int ply = 0;
+    movesRemaining = moves.length;
+    keyChangesRemaining = 8;
+    tempoCool = 5;
+    theme = ZugTheme(Meter(numerator: 4, denominator: 4, strongBeatOffsets: [0,1,2,3]));
     _makeTheme();
-    Chess chess = Chess();
-    for (final m in movelist) {
-      _sonifyMove(m, ply++, chess);
-      chess.make_move(m);
-    }
-    if (chess.game_over) {
-      _sonifyMove(XMove(chess.turn,chess.kings[chess.turn],
-          chess.kings[chess.turn == Color.BLACK ? Chess.WHITE : Chess.BLACK],
-          0,PieceType.KING,null,null,null,null), ply, chess);
-    }
   }
 
   void _makeTheme() {
@@ -273,18 +284,31 @@ class ChessSonifier {
 
     // A pawn reaching a new rank for its side changes key and rhythm.
     final rank = move.white ? move.toRank : 7 - move.toRank;
-    if (move.piece == PieceType.PAWN && rank > _rankProgress[move.white]!) {
+    final newRank = move.piece == PieceType.PAWN && rank > _rankProgress[move.white]!;
+
+    if (newRank) { // || keyCheck()) {
       _rankProgress[move.white] = rank;
       _newKey(move, ply);
       //if (rhythmType != CompType.ranks) _setRandomRhythmType(false);
     }
 
     lastMovedPiece = move.piece;
+    movesRemaining--;
   }
 
-  void setTempo(double t) { //print("Setting tempo: $t, $tempo, $tempoCool");
-    if (t < tempo || tempoCool > 4) {
-      tempo = t;    //print("Tempo: $tempo");
+  bool keyCheck() {
+    if (keyChangesRemaining > 0 &&
+        _rnd.nextDouble() < keyChangesRemaining / movesRemaining) {
+      keyChangesRemaining--;
+      print("Key change!");
+      return true;
+    }
+    return false;
+  }
+
+  void setTempo(double t) {
+    if (tempoCool > 4 || t < tempo) {
+      tempo = t;
       tempoCool = 0;
     }
   }
@@ -319,10 +343,11 @@ class ChessSonifier {
   }
 
   void addVoiceNote(ZugMelody voice, int interval, double dur, Move? m, {int v = 50}) {
+    //print("Adding voice, maxpitch: ${voice.maxPitch}");
     voice.setPitchFrom(key.getNextPitch(voice, interval, bounce: bounce));
     _add(TrackType.values[_currentSolo], voice.pitch, v, voice.currentTick, dur);
     voice.currentTick += dur;
-    _noteList.add(_NoteRec(voice.note, m?.piece ?? PieceType.KING));
+    if (m != null) _noteList.add(_NoteRec(voice.note, m.piece));
   }
 
   // ---------------------------------------------------------------------
@@ -352,50 +377,80 @@ class ChessSonifier {
     addVoiceNote(voice, interval, dur, m);
   }
 
+  Color squareColor(XMove m) => (m.toRank + m.toFile) % 2 == 0 ? Color.WHITE : Color.BLACK;
+
+  double noteProbability(int file) => switch (file) {
+    0 || 7 => 0.0,
+    1 || 6 => 0.66,
+    2 || 5 => 0.99,
+    _ => 1.0,
+  };
+
   void _addTheme(XMove m) {
     int i2 = m.color == Color.BLACK ? 7 - m.fromRank : m.fromRank;
     int i1 = m.color == Color.BLACK ? 7 - m.toRank : m.toRank;
     int i = i1 + i2;
-    if (m.toFile < 4) i *= -1;
+    if (squareColor(m) == Color.BLACK) i *= -1;
+    final centrality = (3.5 - m.toFile).abs();
+    double volume = (1 - (1 / (4 - centrality))).clamp(0.0, 1.0);
+    final special = m.captured != null || (m.ply?.check ?? false);
+    double scale = special ? .5 : 1;
+    int dots = 0;
+    if (m.captured != null) dots++;
+    if (m.ply?.check ?? false) dots++;
+
     NoteVal v = switch(m.piece) {
-      PieceType.KNIGHT => NoteVal(RhythmicUnit.eighth),
-      PieceType.BISHOP => NoteVal(RhythmicUnit.quarter),
-      PieceType.ROOK => NoteVal(RhythmicUnit.eighth,dots: 1),
-      PieceType.QUEEN => NoteVal(RhythmicUnit.quarter,dots: 1),
-      PieceType.KING => NoteVal(RhythmicUnit.half),
+      PieceType.KNIGHT => NoteVal(RhythmicUnit.sixteenth,dots: dots),
+      PieceType.BISHOP => NoteVal(RhythmicUnit.eighth,dots: dots),
+      PieceType.ROOK => NoteVal(RhythmicUnit.quarter,dots: dots),
+      PieceType.QUEEN => NoteVal(RhythmicUnit.half,dots: dots),
+      PieceType.KING => NoteVal(RhythmicUnit.whole,dots: dots),
       PieceType() => NoteVal(RhythmicUnit.sixteenth),
     };
-    //print("Thematic interval: $i");
+
+    double dur = v.beats;
     if (m.piece != PieceType.PAWN) {
-      theme.addNote(i, v);
+      theme.addNote(i, v, volume: volume);
     } else {
-      theme.addSnappedNote(i);
+      dur = theme.addSnappedNote(i,volume: volume);
     }
+    print("Thematic element: ${m.ply?.san}, interval: $i, dur: $dur, vol: $volume");
+
   }
 
   void _playTheme() {
     final voice = voices[_currentSolo];
     for (final note in theme.elements) {
-      addVoiceNote(voice,note.interval, note.duration * .25, null);
+      double dur =  note.duration * .25;
+      addVoiceNote(voice,note.interval, dur, null, v: (note.volume * 127).floor());
+      voice.currentTick += dur;
+      print("Playing thematic element, interval: $dur, dur: ${note.duration}, vol: ${note.volume}");
+
     }
   }
 
   void _addThematicMelody(XMove m, int ply) {
     final voice = voices[_currentSolo];
-    voice.reset();                       //reset first, then set the clock
+    //voice.reset();
+    if (m.captured != null || m.piece != PieceType.PAWN) voice.reset();
     voice.currentTick = ply.toDouble();
 
     // hold a middling density without analysis
     final a = feel?.arousalAt(voice.currentTick) ?? 0.5;
-    final count = min(7, (7 * a).round()) + 1;
-    //if (count == 0) return;
+    final ac = min(3, (30 * a).floor());
+    //int count = (m.piece.interval / 2).floor() + ac;
+    int count = m.piece.interval;
+    if (count == 0) return;
 
     final start = m.white ? m.toRank : 7 - m.toRank;   //max start + count is 15
+    print("Move: ${m.ply?.san}, AC: $ac, count: $count, start: $start");
 
+    final smoothLimit = m.toRank < m.fromRank ? 4 : 5;
+    final smoothDur = count < smoothLimit ? null : 1 / count;
     // Development: mirror the theme while Black is better.
     final black = (feel?.valenceAt(voice.currentTick) ?? 0) < 0;
     for (final e in theme.scaledSlice(start, start + count, 1, invert: black)) {
-      addVoiceNote(voice, e.interval, e.duration, m, v: (e.volume * 127).floor());
+      addVoiceNote(voice, e.interval, smoothDur ?? e.duration, m, v: (e.volume * 127).floor());
       //if (e.interval != 0) { addVoiceNote(voice, e.interval, e.duration, m, v: (e.volume * 127).floor()); }
       //else { //print("Skipping: $e"); addVoiceNote(voice, e.interval, e.duration, m, v: 0); }
     }
